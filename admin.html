@@ -32,7 +32,23 @@
   .drop small{color:var(--muted);font-weight:400}
   .drop input{display:none}
   .thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-  .thumbs img{width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+  .thumb{position:relative}
+  .thumb img{width:52px;height:52px;object-fit:cover;border-radius:6px;border:1px solid var(--line);display:block}
+  .thumb button{position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;border:0;background:#1d1b20;color:#fff;font-size:11px;line-height:20px;cursor:pointer;padding:0}
+  .thumb span{position:absolute;left:3px;bottom:3px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:0 4px;border-radius:4px}
+  .link{border:0;background:none;color:var(--brand-2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px 0;margin-top:6px}
+  .imprimir{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-top:14px}
+  .imprimir label{font-size:13px;font-weight:600}
+  .imprimir input{display:block;width:80px;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;margin-top:4px}
+  .btn{flex:1;min-width:180px;padding:13px 16px;border:0;border-radius:12px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+  .btn:disabled{opacity:.5;cursor:wait}
+  #impresion{display:none}
+  @media print{
+    body > *:not(#impresion){display:none!important}
+    #impresion{display:block}
+    #impresion img{display:block;page-break-after:always;break-after:page}
+    #impresion img:last-child{page-break-after:auto;break-after:auto}
+  }
   .check{display:flex;gap:8px;align-items:center;font-size:14px}
   .check input{width:18px;height:18px;accent-color:var(--brand)}
   .vacio{color:var(--muted);text-align:center;padding:40px 10px}
@@ -79,6 +95,7 @@
           <input type="file" id="archivos" accept="image/*" multiple>
         </label>
         <div class="thumbs" id="thumbs"></div>
+        <button type="button" class="link" id="limpiar" hidden>Quitar todas</button>
       </section>
 
       <section class="card">
@@ -102,6 +119,7 @@
           <select id="acomodo"></select>
         </div>
         <label class="check" id="repetirWrap"><input type="checkbox" id="repetir" checked> Repetir la imagen en todos los espacios</label>
+        <label class="check"><input type="checkbox" id="girar" checked> Girar imágenes para aprovechar el espacio</label>
       </section>
 
       <section class="card">
@@ -115,11 +133,19 @@
       <section class="card" id="resumenCard" hidden>
         <h2>Resumen</h2>
         <div class="resumen" id="resumen"></div>
+        <div class="imprimir">
+          <label>Juegos<input type="number" id="copias" min="1" value="1" inputmode="numeric"></label>
+          <button type="button" class="btn" id="btnImprimir">Imprimir hojas</button>
+        </div>
+        <p class="nota">Se imprime a tamaño real, con los márgenes y el acomodo que ves. En la ventana de impresión elige "Tamaño real" o escala 100 % y desactiva "Encabezados y pies de página".</p>
       </section>
       <div id="resultados"><div class="card vacio">Sube una imagen para empezar.</div></div>
     </div>
   </div>
 </main>
+
+<div id="impresion"></div>
+<style id="paginaImpresion"></style>
 
 <script src="config.js"></script>
 <script>
@@ -131,7 +157,7 @@ const fmt = n => new Intl.NumberFormat("es-MX", { style:"currency", currency:"MX
 const ANCHO = 510;
 const ALTO = { carta: 660, oficio: 780 };
 
-const state = { tinta:"color", tamano:"carta", acomodo:"original", repetir:true, cliente:"" };
+const state = { tinta:"color", tamano:"carta", acomodo:"original", repetir:true, girar:true, cliente:"" };
 let imagenes = [];
 
 /* ---------- Carga de archivos ---------- */
@@ -144,12 +170,23 @@ function cargar(files){
     img.onerror = mal;
     img.src = URL.createObjectURL(f);
   }))).then(imgs => {
-    imagenes = imgs;
-    $("#thumbs").innerHTML = "";
-    imgs.forEach(i => { const t = new Image(); t.src = i.src; $("#thumbs").appendChild(t); });
+    imagenes = imagenes.concat(imgs);   // se suman a las que ya habías subido
+    $("#archivos").value = "";
+    renderThumbs();
     analizarTodo();
   }).catch(() => alertaEnPagina("No pude abrir una de las imágenes."));
 }
+function renderThumbs(){
+  $("#thumbs").innerHTML = imagenes.map((img, i) =>
+    `<div class="thumb"><img src="${img.src}" alt=""><span>${i + 1}</span><button type="button" data-quitar="${i}" aria-label="Quitar imagen ${i + 1}">✕</button></div>`).join("");
+  $("#limpiar").hidden = imagenes.length < 2;
+}
+$("#thumbs").addEventListener("click", e => {
+  const b = e.target.closest("[data-quitar]"); if (!b) return;
+  imagenes.splice(Number(b.dataset.quitar), 1);
+  renderThumbs(); analizarTodo();
+});
+$("#limpiar").addEventListener("click", () => { imagenes = []; renderThumbs(); analizarTodo(); });
 function alertaEnPagina(txt){ $("#resultados").innerHTML = `<div class="card vacio">${txt}</div>`; }
 
 $("#archivos").addEventListener("change", e => cargar(e.target.files));
@@ -165,12 +202,16 @@ function dibujarHoja(canvas, imgs, a){
   window.celdasAcomodo(a, W, H).forEach((c, i) => {
     const img = imgs[i];
     if (!img) return;
-    const iw = img.naturalWidth, ih = img.naturalHeight;
-    const s = a.ajuste === "cover" ? Math.max(c.w / iw, c.h / ih) : Math.min(c.w / iw, c.h / ih);
-    const dw = iw * s, dh = ih * s;
+    let iw = img.naturalWidth, ih = img.naturalHeight;
+    // Girar 90° si la imagen es horizontal y el espacio vertical (o al revés)
+    const girar = state.girar && (iw > ih) !== (c.w > c.h) && Math.abs(iw - ih) > Math.min(iw, ih) * 0.05;
+    const bw = girar ? ih : iw, bh = girar ? iw : ih;
+    const s = a.ajuste === "cover" ? Math.max(c.w / bw, c.h / bh) : Math.min(c.w / bw, c.h / bh);
     ctx.save();
     ctx.beginPath(); ctx.rect(c.x, c.y, c.w, c.h); ctx.clip();
-    ctx.drawImage(img, c.x + (c.w - dw) / 2, c.y + (c.h - dh) / 2, dw, dh);
+    ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
+    if (girar) ctx.rotate(Math.PI / 2);
+    ctx.drawImage(img, -iw * s / 2, -ih * s / 2, iw * s, ih * s);
     ctx.restore();
   });
 }
@@ -246,7 +287,11 @@ const acomodo = () => CONFIG.acomodos.find(a => a.id === state.acomodo) || CONFI
 function analizarTodo(){
   const a = acomodo();
   $("#repetirWrap").hidden = !(imagenes.length === 1 && a.porHoja > 1);
-  if (!imagenes.length) return;
+  if (!imagenes.length){
+    $("#resumenCard").hidden = true;
+    $("#resultados").innerHTML = `<div class="card vacio">Sube una imagen para empezar.</div>`;
+    return;
+  }
   const bn = state.tinta === "bn";
   const H = ALTO[state.tamano];
   const ops = opcionesDe(state.tinta, state.tamano);
@@ -322,6 +367,47 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
 }));
 $("#acomodo").addEventListener("change", e => { state.acomodo = e.target.value; analizarTodo(); });
 $("#repetir").addEventListener("change", e => { state.repetir = e.target.checked; analizarTodo(); });
+$("#girar").addEventListener("change", e => { state.girar = e.target.checked; analizarTodo(); });
+
+/* ---------- Imprimir ----------
+   Arma cada hoja a 150 ppp, tamaño real, y abre la ventana de impresión. */
+const PPP = 150;
+function aGris(canvas){
+  const ctx = canvas.getContext("2d"), im = ctx.getImageData(0, 0, canvas.width, canvas.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4){
+    const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    d[i] = d[i + 1] = d[i + 2] = g;
+  }
+  ctx.putImageData(im, 0, 0);
+}
+async function imprimir(){
+  if (!imagenes.length) return;
+  const btn = $("#btnImprimir");
+  btn.disabled = true; btn.textContent = "Preparando hojas…";
+  const altoIn = state.tamano === "oficio" ? 13 : 11;
+  const juegos = Math.max(1, parseInt($("#copias").value, 10) || 1);
+  const a = acomodo();
+  const cont = $("#impresion");
+  cont.querySelectorAll("img").forEach(i => URL.revokeObjectURL(i.src));
+  cont.innerHTML = "";
+  $("#paginaImpresion").textContent = `@page{size:8.5in ${altoIn}in;margin:0} @media print{#impresion img{width:8.5in;height:${altoIn}in}}`;
+  const urls = [];
+  for (const imgs of hojas()){
+    const c = document.createElement("canvas");
+    c.width = Math.round(8.5 * PPP); c.height = Math.round(altoIn * PPP);
+    dibujarHoja(c, imgs, a);
+    if (state.tinta === "bn") aGris(c);
+    const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.92));
+    urls.push(URL.createObjectURL(blob));
+  }
+  for (let j = 0; j < juegos; j++) for (const u of urls){
+    const im = new Image(); im.src = u; cont.appendChild(im);
+  }
+  await Promise.all([...cont.querySelectorAll("img")].map(im => im.decode().catch(() => {})));
+  btn.disabled = false; btn.textContent = "Imprimir hojas";
+  window.print();
+}
+$("#btnImprimir").addEventListener("click", imprimir);
 $("#cliente").addEventListener("change", e => { state.cliente = e.target.value; analizarTodo(); });
 
 syncForm();

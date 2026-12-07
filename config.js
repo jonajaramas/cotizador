@@ -68,7 +68,7 @@ window.CONFIG = {
   acomodos: [
     { id:"original", nombre:"Tal cual mi archivo", detalle:"Sin cambios",           porHoja:1, cols:1, rows:1, margen:0.03,  ajuste:"contain", precio:0 },
     { id:"centrada", nombre:"Centrada",            detalle:"1 por hoja con margen", porHoja:1, cols:1, rows:1, margen:0.15,  ajuste:"contain", precio:0 },
-    { id:"completa", nombre:"Hoja completa",       detalle:"Llena toda la hoja",    porHoja:1, cols:1, rows:1, margen:0,     ajuste:"cover",   precio:0 },
+    { id:"completa", nombre:"Hoja completa",       detalle:"Llena la hoja con margen", porHoja:1, cols:1, rows:1, margen:0.03, ajuste:"cover", precio:0 },
     { id:"mitad",    nombre:"Mitad y mitad",       detalle:"2 por hoja",            porHoja:2, cols:1, rows:2, margen:0.04,  ajuste:"contain", precio:0 },
     { id:"esquinas", nombre:"4 esquinas",          detalle:"4 por hoja",            porHoja:4, cols:2, rows:2, margen:0.04,  ajuste:"contain", precio:0 },
     { id:"seis",     nombre:"6 por hoja",          detalle:"Tamaño tarjeta",        porHoja:6, cols:2, rows:3, margen:0.04,  ajuste:"contain", precio:0 },
