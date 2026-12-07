@@ -334,7 +334,12 @@ function calcular(s){
     if (cant) extras.push({ nombre:e.nombre, cant, total:cant * e.precio });
   }
   const totalExtras = extras.reduce((a, x) => a + x.total, 0);
-  if (!opt) return { disponible:false, desc:nombreBase, extras, total:totalExtras, caras:0, base:0 };
+  const titulo = `${NOMBRES.servicio[s.servicio]} ${s.tinta === "color" ? "a color" : "B/N"}, tamaño ${NOMBRES.tamano[s.tamano]}`;
+  const cantidad = `${s.paginas} página${s.paginas > 1 ? "s" : ""}`
+    + (s.juegos > 1 ? ` × ${s.juegos} juegos` : "")
+    + (s.dobleCara ? ", doble cara" : "");
+  const tipo = opt && opciones.length > 1 ? opt.nombre : null;
+  if (!opt) return { disponible:false, desc:nombreBase, titulo, cantidad, tipo, extras, total:totalExtras, caras:0, base:0 };
 
   const caras = s.paginas * s.juegos;
   const base = caras * opt.precio;
@@ -344,7 +349,7 @@ function calcular(s){
     + ` · ${s.paginas} pág${s.paginas > 1 ? "s" : ""}`
     + (s.juegos > 1 ? ` × ${s.juegos} juegos` : "")
     + (s.dobleCara ? " · doble cara" : "");
-  return { disponible:true, caras, pu:opt.precio, base, hojas, extras, total:base + totalExtras, desc };
+  return { disponible:true, caras, pu:opt.precio, base, hojas, extras, total:base + totalExtras, desc, titulo, cantidad, tipo };
 }
 
 /* ---------- Render ---------- */
@@ -446,13 +451,18 @@ function render(){
 }
 
 function linkWhatsApp(items, total){
+  // Sin emojis: los links de WhatsApp los rompen. *texto* = negritas en WhatsApp.
   const lineas = items.map((it, i) => {
-    let t = `${i + 1}) ${it.desc}`;
-    if (!it.disponible) t += " (precio por confirmar)";
-    if (it.extras.length) t += `\n   + ${it.extras.map(x => `${x.nombre} ×${x.cant}`).join(", ")}`;
-    return t + `\n   = ${fmt(it.total)}`;
-  }).join("\n");
-  const msg = `Hola ${CONFIG.negocio}, quiero hacer este pedido:\n\n${lineas}\n\nTotal estimado: ${fmt(total)}\n\nTe mando mis archivos por aquí.`;
+    let t = `*${i + 1}. ${it.titulo}*`;
+    if (it.tipo) t += `\n   • Tipo: ${it.tipo}`;
+    t += `\n   • ${it.cantidad}`;
+    for (const x of it.extras) t += `\n   • ${x.nombre} × ${x.cant}`;
+    t += it.disponible
+      ? `\n   • Subtotal: ${fmt(it.total)}`
+      : `\n   • Precio por confirmar` + (it.total ? ` (extras: ${fmt(it.total)})` : "");
+    return t;
+  }).join("\n\n");
+  const msg = `Hola *${CONFIG.negocio}*, quiero cotizar lo siguiente:\n\n${lineas}\n\n*Total estimado: ${fmt(total)}*\n\nEn un momento te mando mis archivos. ¡Gracias!`;
   return `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
 }
 
