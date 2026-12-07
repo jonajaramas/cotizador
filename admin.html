@@ -43,6 +43,17 @@
   .btn{flex:1;min-width:180px;padding:13px 16px;border:0;border-radius:12px;background:var(--brand);color:#fff;font:inherit;font-weight:700;cursor:pointer}
   .btn:disabled{opacity:.5;cursor:wait}
   #impresion{display:none}
+  .btn-sec{flex:1;min-width:140px;padding:13px 16px;border:2px solid var(--brand);border-radius:12px;background:#fff;color:var(--brand-2);font:inherit;font-weight:700;cursor:pointer}
+  .btn-sec:disabled{opacity:.5;cursor:wait}
+  .modal{position:fixed;inset:0;z-index:50;background:rgba(29,27,32,.95);display:flex;flex-direction:column}
+  .modal-top{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#1d1b20;color:#fff}
+  .modal-top b{flex:1;font-size:15px}
+  .modal-top button{padding:10px 16px;border-radius:10px;border:0;font:inherit;font-weight:700;cursor:pointer}
+  .modal-top .imp{background:var(--brand);color:#fff}
+  .modal-top .cerrar{background:#3a3740;color:#fff}
+  .paginas{flex:1;overflow:auto;padding:24px 16px;display:flex;flex-direction:column;align-items:center;gap:22px}
+  .paginas figure{margin:0;text-align:center;color:#d6d2dc;font-size:12px}
+  .paginas img{display:block;width:min(560px,92vw);height:auto;background:#fff;box-shadow:0 6px 24px rgba(0,0,0,.45);margin-bottom:6px}
   @media print{
     body > *:not(#impresion){display:none!important}
     #impresion{display:block}
@@ -135,6 +146,7 @@
         <div class="resumen" id="resumen"></div>
         <div class="imprimir">
           <label>Juegos<input type="number" id="copias" min="1" value="1" inputmode="numeric"></label>
+          <button type="button" class="btn-sec" id="btnPrevia">Vista previa</button>
           <button type="button" class="btn" id="btnImprimir">Imprimir hojas</button>
         </div>
         <p class="nota">Se imprime a tamaño real, con los márgenes y el acomodo que ves. En la ventana de impresión elige "Tamaño real" o escala 100 % y desactiva "Encabezados y pies de página".</p>
@@ -145,6 +157,14 @@
 </main>
 
 <div id="impresion"></div>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-label="Vista previa de impresión">
+  <div class="modal-top">
+    <b id="modalTitulo">Vista previa</b>
+    <button type="button" class="imp" id="modalImprimir">Imprimir</button>
+    <button type="button" class="cerrar" id="modalCerrar">Cerrar</button>
+  </div>
+  <div class="paginas" id="paginas"></div>
+</div>
 <style id="paginaImpresion"></style>
 
 <script src="config.js"></script>
@@ -380,34 +400,60 @@ function aGris(canvas){
   }
   ctx.putImageData(im, 0, 0);
 }
-async function imprimir(){
-  if (!imagenes.length) return;
-  const btn = $("#btnImprimir");
-  btn.disabled = true; btn.textContent = "Preparando hojas…";
+let hojasListas = [];   // URLs de las hojas ya armadas
+async function prepararHojas(){
+  hojasListas.forEach(u => URL.revokeObjectURL(u));
+  hojasListas = [];
   const altoIn = state.tamano === "oficio" ? 13 : 11;
-  const juegos = Math.max(1, parseInt($("#copias").value, 10) || 1);
   const a = acomodo();
-  const cont = $("#impresion");
-  cont.querySelectorAll("img").forEach(i => URL.revokeObjectURL(i.src));
-  cont.innerHTML = "";
-  $("#paginaImpresion").textContent = `@page{size:8.5in ${altoIn}in;margin:0} @media print{#impresion img{width:8.5in;height:${altoIn}in}}`;
-  const urls = [];
   for (const imgs of hojas()){
     const c = document.createElement("canvas");
     c.width = Math.round(8.5 * PPP); c.height = Math.round(altoIn * PPP);
     dibujarHoja(c, imgs, a);
     if (state.tinta === "bn") aGris(c);
     const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.92));
-    urls.push(URL.createObjectURL(blob));
+    hojasListas.push(URL.createObjectURL(blob));
   }
-  for (let j = 0; j < juegos; j++) for (const u of urls){
+  return altoIn;
+}
+function ocupado(si){
+  ["#btnImprimir", "#btnPrevia"].forEach(id => $(id).disabled = si);
+  $("#btnPrevia").textContent = si ? "Preparando…" : "Vista previa";
+}
+const juegos = () => Math.max(1, parseInt($("#copias").value, 10) || 1);
+
+async function imprimir(rearmar = true){
+  if (!imagenes.length) return;
+  ocupado(true);
+  const altoIn = rearmar ? await prepararHojas() : (state.tamano === "oficio" ? 13 : 11);
+  const cont = $("#impresion");
+  cont.innerHTML = "";
+  $("#paginaImpresion").textContent = `@page{size:8.5in ${altoIn}in;margin:0} @media print{#impresion img{width:8.5in;height:${altoIn}in}}`;
+  for (let j = 0; j < juegos(); j++) for (const u of hojasListas){
     const im = new Image(); im.src = u; cont.appendChild(im);
   }
   await Promise.all([...cont.querySelectorAll("img")].map(im => im.decode().catch(() => {})));
-  btn.disabled = false; btn.textContent = "Imprimir hojas";
+  ocupado(false);
   window.print();
 }
-$("#btnImprimir").addEventListener("click", imprimir);
+
+async function vistaPrevia(){
+  if (!imagenes.length) return;
+  ocupado(true);
+  await prepararHojas();
+  const n = hojasListas.length, j = juegos();
+  $("#modalTitulo").textContent = `Vista previa · ${n} hoja${n > 1 ? "s" : ""} ${state.tamano}` + (j > 1 ? ` × ${j} juegos = ${n * j} hojas` : "") + (state.tinta === "bn" ? " · B/N" : "");
+  $("#paginas").innerHTML = hojasListas.map((u, i) => `<figure><img src="${u}" alt="Hoja ${i + 1}"><figcaption>Hoja ${i + 1} de ${n}</figcaption></figure>`).join("");
+  $("#modal").hidden = false;
+  document.body.style.overflow = "hidden";
+  ocupado(false);
+}
+function cerrarPrevia(){ $("#modal").hidden = true; document.body.style.overflow = ""; }
+$("#btnPrevia").addEventListener("click", vistaPrevia);
+$("#modalCerrar").addEventListener("click", cerrarPrevia);
+$("#modalImprimir").addEventListener("click", () => { cerrarPrevia(); imprimir(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#modal").hidden) cerrarPrevia(); });
+$("#btnImprimir").addEventListener("click", () => imprimir(true));
 $("#cliente").addEventListener("change", e => { state.cliente = e.target.value; analizarTodo(); });
 
 syncForm();
