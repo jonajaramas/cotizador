@@ -89,6 +89,23 @@
   .pegar{width:100%;margin-top:10px;flex:none}
   .aviso-pegar{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#1d1b20;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:60;opacity:0;transition:.25s;pointer-events:none}
   .aviso-pegar.show{opacity:1}
+  .thumb .editar{right:auto;left:-6px;background:var(--brand)}
+  .fila-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .fila-btns .btn-sec{min-width:0;padding:10px 12px;font-size:14px}
+  .editor{position:fixed;inset:0;z-index:55;background:#141216;display:flex;flex-direction:column;color:#fff}
+  .editor-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;background:#1d1b20}
+  .editor-top b{flex:1;min-width:140px;font-size:15px}
+  .editor-top button{padding:9px 13px;border-radius:10px;border:0;font:inherit;font-weight:700;cursor:pointer;background:#3a3740;color:#fff}
+  .editor-top .ok{background:var(--brand)}
+  .editor-top label{display:flex;align-items:center;gap:6px;font-size:14px}
+  .editor-top input{width:18px;height:18px;accent-color:#b78bf0}
+  .lienzo{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:16px}
+  .marco{position:relative;touch-action:none;user-select:none}
+  .marco canvas{display:block;max-width:100%}
+  .marco svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+  .esquina{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:rgba(183,139,240,.35);border:3px solid #b78bf0;cursor:grab;touch-action:none}
+  .esquina:active{cursor:grabbing;background:rgba(183,139,240,.7)}
+  .editor-pie{padding:8px 14px 14px;text-align:center;font-size:13px;color:#bdb8c4}
   .acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
   .btn-add{width:100%;margin-top:12px;padding:13px;border-radius:12px;border:2px dashed var(--brand);background:#faf7fe;color:var(--brand-2);font:inherit;font-weight:700;cursor:pointer}
   .pedido{list-style:none;margin:0;padding:0}
@@ -125,6 +142,10 @@
         <button type="button" class="btn-sec pegar" id="pegar">Pegar imagen copiada</button>
         <p class="nota">En WhatsApp Web: clic derecho en la imagen → <b>Copiar imagen</b>, y aquí <b>Ctrl + V</b> (o este botón). Repite con cada imagen.</p>
         <div class="thumbs" id="thumbs"></div>
+        <div class="fila-btns" id="autoTodas" hidden>
+          <button type="button" class="btn-sec" id="btnAutoTodas">Recortar fondo a todas</button>
+        </div>
+        <p class="nota">¿Foto de un recibo o documento? Toca el lápiz ✎ de la imagen para recortar el fondo, enderezarla y dejarla con fondo blanco.</p>
         <button type="button" class="link" id="limpiar" hidden>Quitar todas</button>
       </section>
 
@@ -191,6 +212,24 @@
 </main>
 
 <div class="aviso-pegar" id="avisoPegar"></div>
+<div class="editor" id="editor" hidden role="dialog" aria-modal="true" aria-label="Recortar imagen">
+  <div class="editor-top">
+    <b id="editorTitulo">Recortar imagen</b>
+    <button type="button" id="edAuto">Detectar hoja</button>
+    <button type="button" id="edTodo">Toda la imagen</button>
+    <button type="button" id="edGirar">Girar 90°</button>
+    <label><input type="checkbox" id="edMejorar"> Mejorar documento</label>
+    <button type="button" id="edCancelar">Cancelar</button>
+    <button type="button" class="ok" id="edAplicar">Aplicar</button>
+  </div>
+  <div class="lienzo" id="lienzo">
+    <div class="marco" id="marco">
+      <canvas id="edCanvas"></canvas>
+      <svg id="edSvg"><polygon id="edPoly" fill="rgba(183,139,240,.18)" stroke="#b78bf0" stroke-width="2"/></svg>
+    </div>
+  </div>
+  <div class="editor-pie">Arrastra los 4 círculos a las esquinas de la hoja. Al aplicar, se endereza y se recorta.</div>
+</div>
 <div id="impresion"></div>
 <style id="paginaImpresion"></style>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-label="Vista previa de impresión">
@@ -239,10 +278,13 @@ function cargar(files){
 }
 function renderThumbs(){
   $("#thumbs").innerHTML = imagenes.map((img, i) =>
-    `<div class="thumb"><img src="${img.src}" alt=""><span>${i + 1}</span><button type="button" data-quitar="${i}" aria-label="Quitar imagen ${i + 1}">✕</button></div>`).join("");
+    `<div class="thumb"><img src="${img.src}" alt=""><span>${i + 1}</span><button type="button" class="editar" data-editar="${i}" aria-label="Recortar imagen ${i + 1}" title="Recortar / enderezar">✎</button><button type="button" data-quitar="${i}" aria-label="Quitar imagen ${i + 1}">✕</button></div>`).join("");
+  $("#autoTodas").hidden = imagenes.length === 0;
   $("#limpiar").hidden = imagenes.length < 2;
 }
 $("#thumbs").addEventListener("click", e => {
+  const ed = e.target.closest("[data-editar]");
+  if (ed){ abrirEditor(Number(ed.dataset.editar)); return; }
   const b = e.target.closest("[data-quitar]"); if (!b) return;
   imagenes.splice(Number(b.dataset.quitar), 1);
   renderThumbs(); analizarTodo();
@@ -283,6 +325,250 @@ $("#pegar").addEventListener("click", async () => {
   } catch (err) {
     avisar("Usa Ctrl + V para pegar");
   }
+});
+
+/* ---------- Escáner: recortar fondo, enderezar y mejorar documento ---------- */
+const MAX_LADO = 2400;   // resolución máxima con la que se trabaja una foto
+
+function aCanvas(img, giro = 0){
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const k = Math.min(1, MAX_LADO / Math.max(iw, ih));
+  const w = Math.round(iw * k), h = Math.round(ih * k);
+  const c = document.createElement("canvas");
+  const rot = ((giro % 4) + 4) % 4;
+  c.width = rot % 2 ? h : w; c.height = rot % 2 ? w : h;
+  const ctx = c.getContext("2d");
+  ctx.translate(c.width / 2, c.height / 2);
+  ctx.rotate(rot * Math.PI / 2);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  return c;
+}
+
+/* Busca la hoja (zona clara más grande) y devuelve sus 4 esquinas */
+function detectarHoja(src){
+  const k = 320 / Math.max(src.width, src.height);
+  const w = Math.max(1, Math.round(src.width * k)), h = Math.max(1, Math.round(src.height * k));
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d"); ctx.drawImage(src, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const g = new Uint8Array(w * h), hist = new Array(256).fill(0);
+  for (let i = 0, p = 0; p < w * h; i += 4, p++){
+    // brillo con castigo a lo muy saturado (madera, telas): el papel es claro y poco saturado
+    const r = d[i], gg = d[i + 1], b = d[i + 2];
+    const v = Math.max(0, Math.min(255, 0.299 * r + 0.587 * gg + 0.114 * b - 0.6 * (Math.max(r, gg, b) - Math.min(r, gg, b))));
+    g[p] = v; hist[v | 0]++;
+  }
+  // Umbral de Otsu
+  let total = w * h, sum = 0; for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sB = 0, wB = 0, best = 0, umbral = 128;
+  for (let t = 0; t < 256; t++){
+    wB += hist[t]; if (!wB) continue;
+    const wF = total - wB; if (!wF) break;
+    sB += t * hist[t];
+    const mB = sB / wB, mF = (sum - sB) / wF, entre = wB * wF * (mB - mF) ** 2;
+    if (entre > best){ best = entre; umbral = t; }
+  }
+  // Componente clara más grande
+  const marca = new Int32Array(w * h).fill(-1);
+  let mejor = -1, mejorTam = 0, id = 0;
+  const pila = new Int32Array(w * h);
+  for (let p = 0; p < w * h; p++){
+    if (g[p] <= umbral || marca[p] !== -1) continue;
+    let tope = 0, tam = 0; pila[tope++] = p; marca[p] = id;
+    while (tope){
+      const q = pila[--tope]; tam++;
+      const x = q % w, y = (q / w) | 0;
+      const vec = [x > 0 ? q - 1 : -1, x < w - 1 ? q + 1 : -1, y > 0 ? q - w : -1, y < h - 1 ? q + w : -1];
+      for (const n of vec) if (n >= 0 && marca[n] === -1 && g[n] > umbral){ marca[n] = id; pila[tope++] = n; }
+    }
+    if (tam > mejorTam){ mejorTam = tam; mejor = id; }
+    id++;
+  }
+  const todo = [[0, 0], [src.width, 0], [src.width, src.height], [0, src.height]];
+  if (mejor < 0 || mejorTam < w * h * 0.12 || mejorTam > w * h * 0.97) return todo;
+  // Esquinas: extremos de x+y y x−y
+  let tl = [0, 0, Infinity], br = [0, 0, -Infinity], tr = [0, 0, -Infinity], bl = [0, 0, -Infinity];
+  for (let p = 0; p < w * h; p++){
+    if (marca[p] !== mejor) continue;
+    const x = p % w, y = (p / w) | 0;
+    if (x + y < tl[2]) tl = [x, y, x + y];
+    if (x + y > br[2]) br = [x, y, x + y];
+    if (x - y > tr[2]) tr = [x, y, x - y];
+    if (y - x > bl[2]) bl = [x, y, y - x];
+  }
+  return [tl, tr, br, bl].map(([x, y]) => [Math.min(src.width, (x + 0.5) / k), Math.min(src.height, (y + 0.5) / k)]);
+}
+
+/* Endereza: pasa el cuadrilátero a un rectángulo (transformación de perspectiva) */
+function enderezar(src, quad){
+  const [p0, p1, p2, p3] = quad;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  let W = Math.round(Math.max(dist(p0, p1), dist(p3, p2)));
+  let H = Math.round(Math.max(dist(p0, p3), dist(p1, p2)));
+  const k = Math.min(1, MAX_LADO / Math.max(W, H)); W = Math.max(2, Math.round(W * k)); H = Math.max(2, Math.round(H * k));
+  const [x0, y0] = p0, [x1, y1] = p1, [x2, y2] = p2, [x3, y3] = p3;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1 || 1e-9;
+  const G = (dx3 * dy2 - dx2 * dy3) / den, Hh = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + G * x1, b = x3 - x0 + Hh * x3, c = x0;
+  const dd = y1 - y0 + G * y1, e = y3 - y0 + Hh * y3, f = y0;
+  const sw = src.width, sh = src.height;
+  const sd = src.getContext("2d").getImageData(0, 0, sw, sh).data;
+  const out = document.createElement("canvas"); out.width = W; out.height = H;
+  const octx = out.getContext("2d"), oi = octx.createImageData(W, H), od = oi.data;
+  for (let y = 0; y < H; y++){
+    const v = (y + 0.5) / H;
+    for (let x = 0; x < W; x++){
+      const u = (x + 0.5) / W;
+      const z = G * u + Hh * v + 1;
+      let X = (a * u + b * v + c) / z - 0.5, Y = (dd * u + e * v + f) / z - 0.5;
+      X = Math.max(0, Math.min(sw - 1.001, X)); Y = Math.max(0, Math.min(sh - 1.001, Y));
+      const xi = X | 0, yi = Y | 0, fx = X - xi, fy = Y - yi;
+      const i00 = (yi * sw + xi) * 4, i10 = i00 + 4, i01 = i00 + sw * 4, i11 = i01 + 4;
+      const o = (y * W + x) * 4;
+      for (let ch = 0; ch < 3; ch++){
+        const top = sd[i00 + ch] + (sd[i10 + ch] - sd[i00 + ch]) * fx;
+        const bot = sd[i01 + ch] + (sd[i11 + ch] - sd[i01 + ch]) * fx;
+        od[o + ch] = top + (bot - top) * fy;
+      }
+      od[o + 3] = 255;
+    }
+  }
+  octx.putImageData(oi, 0, 0);
+  return out;
+}
+
+/* Fondo blanco y texto nítido: divide entre el fondo estimado (quita sombras) y sube el contraste */
+function mejorarDocumento(c){
+  const W = c.width, H = c.height, ctx = c.getContext("2d");
+  const im = ctx.getImageData(0, 0, W, H), d = im.data;
+  const gris = new Float32Array(W * H);
+  for (let i = 0, p = 0; p < W * H; i += 4, p++) gris[p] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  // Fondo: versión chiquita con "máximo" para borrar el texto, luego se agranda suave
+  const sw = Math.max(4, Math.round(W / 24)), sh = Math.max(4, Math.round(H / 24));
+  const bx = W / sw, by = H / sh, peq = new Float32Array(sw * sh);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++){
+    let m = 0;
+    const xa = Math.floor(x * bx), xb = Math.min(W, Math.floor((x + 1) * bx)), ya = Math.floor(y * by), yb = Math.min(H, Math.floor((y + 1) * by));
+    for (let yy = ya; yy < yb; yy += 2) for (let xx = xa; xx < xb; xx += 2){ const v = gris[yy * W + xx]; if (v > m) m = v; }
+    peq[y * sw + x] = m;
+  }
+  const dil = new Float32Array(sw * sh);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++){
+    let m = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++){
+      const xx = Math.min(sw - 1, Math.max(0, x + i)), yy = Math.min(sh - 1, Math.max(0, y + j));
+      m = Math.max(m, peq[yy * sw + xx]);
+    }
+    dil[y * sw + x] = m;
+  }
+  const fc = document.createElement("canvas"); fc.width = sw; fc.height = sh;
+  const fctx = fc.getContext("2d"), fi = fctx.createImageData(sw, sh);
+  for (let p = 0; p < sw * sh; p++){ const v = dil[p]; fi.data[p * 4] = fi.data[p * 4 + 1] = fi.data[p * 4 + 2] = v; fi.data[p * 4 + 3] = 255; }
+  fctx.putImageData(fi, 0, 0);
+  const grande = document.createElement("canvas"); grande.width = W; grande.height = H;
+  const gctx = grande.getContext("2d"); gctx.imageSmoothingEnabled = true; gctx.imageSmoothingQuality = "high";
+  gctx.drawImage(fc, 0, 0, W, H);
+  const fondo = gctx.getImageData(0, 0, W, H).data;
+  for (let i = 0, p = 0; p < W * H; i += 4, p++){
+    let v = gris[p] / Math.max(40, fondo[i]);          // 1 = papel
+    v = Math.min(1, Math.max(0, (v - 0.45) / 0.45));   // contraste
+    v = Math.pow(v, 1.6) * 255;                         // texto más oscuro
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  ctx.putImageData(im, 0, 0);
+  return c;
+}
+
+function canvasAImagen(c){
+  return new Promise(ok => c.toBlob(b => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.src = URL.createObjectURL(b);
+  }, "image/jpeg", 0.92));
+}
+
+/* Procesa una imagen completa: detectar + enderezar (+ mejorar) */
+async function escanear(img, { quad = null, giro = 0, mejorar = false } = {}){
+  const original = img._original || img;
+  const giroTotal = giro;
+  const src = aCanvas(original, giroTotal);
+  const q = quad || detectarHoja(src);
+  let res = enderezar(src, q);
+  if (mejorar) res = mejorarDocumento(res);
+  const nueva = await canvasAImagen(res);
+  nueva._original = original;
+  return nueva;
+}
+
+/* ----- Editor con 4 esquinas ----- */
+const ed = { idx: -1, giro: 0, src: null, quad: null, escala: 1 };
+function abrirEditor(i){
+  ed.idx = i;
+  ed.giro = 0;
+  $("#edMejorar").checked = state.tinta === "bn";
+  $("#editorTitulo").textContent = `Recortar imagen ${i + 1}`;
+  $("#editor").hidden = false;
+  document.body.style.overflow = "hidden";
+  prepararLienzo(true);
+}
+function prepararLienzo(detectar){
+  const original = imagenes[ed.idx]._original || imagenes[ed.idx];
+  ed.src = aCanvas(original, ed.giro);
+  const cv = $("#edCanvas"), lienzo = $("#lienzo");
+  const maxW = lienzo.clientWidth - 32, maxH = lienzo.clientHeight - 32;
+  ed.escala = Math.min(maxW / ed.src.width, maxH / ed.src.height, 1);
+  cv.width = Math.round(ed.src.width * ed.escala); cv.height = Math.round(ed.src.height * ed.escala);
+  cv.getContext("2d").drawImage(ed.src, 0, 0, cv.width, cv.height);
+  ed.quad = detectar ? detectarHoja(ed.src) : [[0, 0], [ed.src.width, 0], [ed.src.width, ed.src.height], [0, ed.src.height]];
+  dibujarEsquinas();
+}
+function dibujarEsquinas(){
+  const marco = $("#marco");
+  marco.querySelectorAll(".esquina").forEach(e => e.remove());
+  const pts = ed.quad.map(([x, y]) => [x * ed.escala, y * ed.escala]);
+  $("#edPoly").setAttribute("points", pts.map(p => p.join(",")).join(" "));
+  pts.forEach(([x, y], n) => {
+    const h = document.createElement("div");
+    h.className = "esquina"; h.style.left = x + "px"; h.style.top = y + "px"; h.dataset.n = n;
+    marco.appendChild(h);
+  });
+}
+$("#marco").addEventListener("pointerdown", e => {
+  const h = e.target.closest(".esquina"); if (!h) return;
+  e.preventDefault();
+  h.setPointerCapture(e.pointerId);
+  const n = Number(h.dataset.n), rect = $("#edCanvas").getBoundingClientRect();
+  const mover = ev => {
+    const x = Math.max(0, Math.min(rect.width, ev.clientX - rect.left)), y = Math.max(0, Math.min(rect.height, ev.clientY - rect.top));
+    ed.quad[n] = [x / ed.escala, y / ed.escala];
+    h.style.left = x + "px"; h.style.top = y + "px";
+    $("#edPoly").setAttribute("points", ed.quad.map(([a, b]) => `${a * ed.escala},${b * ed.escala}`).join(" "));
+  };
+  const soltar = () => { h.removeEventListener("pointermove", mover); h.removeEventListener("pointerup", soltar); };
+  h.addEventListener("pointermove", mover);
+  h.addEventListener("pointerup", soltar);
+});
+function cerrarEditor(){ $("#editor").hidden = true; document.body.style.overflow = ""; }
+$("#edAuto").addEventListener("click", () => prepararLienzo(true));
+$("#edTodo").addEventListener("click", () => prepararLienzo(false));
+$("#edGirar").addEventListener("click", () => { ed.giro = (ed.giro + 1) % 4; prepararLienzo(true); });
+$("#edCancelar").addEventListener("click", cerrarEditor);
+$("#edAplicar").addEventListener("click", async () => {
+  const b = $("#edAplicar"); b.disabled = true; b.textContent = "Procesando…";
+  const nueva = await escanear(imagenes[ed.idx], { quad: ed.quad, giro: ed.giro, mejorar: $("#edMejorar").checked });
+  imagenes[ed.idx] = nueva;
+  b.disabled = false; b.textContent = "Aplicar";
+  cerrarEditor(); renderThumbs(); analizarTodo();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#editor").hidden) cerrarEditor(); });
+$("#btnAutoTodas").addEventListener("click", async () => {
+  const b = $("#btnAutoTodas"); b.disabled = true; b.textContent = "Recortando…";
+  for (let i = 0; i < imagenes.length; i++) imagenes[i] = await escanear(imagenes[i], { mejorar: state.tinta === "bn" });
+  b.disabled = false; b.textContent = "Recortar fondo a todas";
+  renderThumbs(); analizarTodo();
+  avisar("Listo. Revisa cada una con ✎ si hace falta");
 });
 
 /* ---------- Hojas de un trabajo ---------- */
