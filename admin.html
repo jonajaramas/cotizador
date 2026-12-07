@@ -86,13 +86,27 @@
   .resumen div{background:#f8f7fa;border-radius:10px;padding:12px}
   .resumen small{display:block;color:var(--muted);font-size:12px}
   .resumen b{font-size:22px}
+  .acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .btn-add{width:100%;margin-top:12px;padding:13px;border-radius:12px;border:2px dashed var(--brand);background:#faf7fe;color:var(--brand-2);font:inherit;font-weight:700;cursor:pointer}
+  .pedido{list-style:none;margin:0;padding:0}
+  .pedido li{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .pedido li:first-child{border-top:0;padding-top:0}
+  .pedido img{width:44px;height:auto;border:1px solid #d6d2dc;background:#fff;flex:none}
+  .pedido .info{flex:1;font-size:13px;color:var(--muted)}
+  .pedido .info b{display:block;font-size:14px;color:var(--ink)}
+  .pedido .monto{font-weight:800;white-space:nowrap}
+  .del{border:0;background:#f4f2f7;color:var(--muted);width:30px;height:30px;border-radius:8px;cursor:pointer;flex:none}
+  .total{display:flex;justify-content:space-between;align-items:baseline;border-top:1px dashed var(--line);margin-top:8px;padding-top:12px}
+  .total b{font-size:24px;color:var(--brand-2)}
+  .num{display:block;width:100%;padding:11px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff}
+  #pedidoCard{border:2px solid var(--brand)}
 </style>
 </head>
 <body>
 
 <header class="top">
   <b>Verificador de cotizaciones</b>
-  <p>Solo para ti: sube el archivo del cliente y revisa si el precio que eligió es el correcto</p>
+  <p>Solo para ti: sube el archivo del cliente, revisa el precio y arma las hojas para imprimir</p>
 </header>
 
 <main>
@@ -102,7 +116,7 @@
         <h2>1. Archivo del cliente</h2>
         <label class="drop" id="drop">
           <span>Toca para elegir imágenes o arrástralas aquí</span>
-          <small>JPG, PNG o capturas. Puedes subir varias.</small>
+          <small>JPG, PNG o capturas. Se van sumando.</small>
           <input type="file" id="archivos" accept="image/*" multiple>
         </label>
         <div class="thumbs" id="thumbs"></div>
@@ -129,6 +143,10 @@
           <span class="label">Acomodo</span>
           <select id="acomodo"></select>
         </div>
+        <div class="field">
+          <span class="label">Juegos de este trabajo</span>
+          <input type="number" class="num" id="juegos" min="1" value="1" inputmode="numeric">
+        </div>
         <label class="check" id="repetirWrap"><input type="checkbox" id="repetir" checked> Repetir la imagen en todos los espacios</label>
         <label class="check"><input type="checkbox" id="girar" checked> Girar imágenes para aprovechar el espacio</label>
       </section>
@@ -141,15 +159,26 @@
     </div>
 
     <div>
-      <section class="card" id="resumenCard" hidden>
-        <h2>Resumen</h2>
-        <div class="resumen" id="resumen"></div>
-        <div class="imprimir">
-          <label>Juegos<input type="number" id="copias" min="1" value="1" inputmode="numeric"></label>
-          <button type="button" class="btn-sec" id="btnPrevia">Vista previa</button>
-          <button type="button" class="btn" id="btnImprimir">Imprimir hojas</button>
+      <section class="card" id="pedidoCard" hidden>
+        <h2>Pedido</h2>
+        <ul class="pedido" id="pedido"></ul>
+        <div class="total"><span>Total sugerido del pedido</span><b id="totalPedido"></b></div>
+        <div class="acciones">
+          <button type="button" class="btn-sec" id="previaPedido">Vista previa del pedido</button>
+          <button type="button" class="btn" id="imprimirPedido">Imprimir pedido</button>
         </div>
-        <p class="nota">Se imprime a tamaño real, con los márgenes y el acomodo que ves. En la ventana de impresión elige "Tamaño real" o escala 100 % y desactiva "Encabezados y pies de página".</p>
+        <button type="button" class="link" id="vaciarPedido">Vaciar pedido</button>
+      </section>
+
+      <section class="card" id="resumenCard" hidden>
+        <h2>Este trabajo</h2>
+        <div class="resumen" id="resumen"></div>
+        <div class="acciones">
+          <button type="button" class="btn-sec" id="btnPrevia">Vista previa</button>
+          <button type="button" class="btn" id="btnImprimir">Imprimir</button>
+        </div>
+        <button type="button" class="btn-add" id="agregar">+ Agregar al pedido</button>
+        <p class="nota">¿El cliente quiere la misma imagen de otra forma? Agrégala al pedido, cambia el acomodo y agrégala otra vez. Al imprimir, elige "Tamaño real" o escala 100 % y quita "Encabezados y pies de página".</p>
       </section>
       <div id="resultados"><div class="card vacio">Sube una imagen para empezar.</div></div>
     </div>
@@ -157,6 +186,7 @@
 </main>
 
 <div id="impresion"></div>
+<style id="paginaImpresion"></style>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-label="Vista previa de impresión">
   <div class="modal-top">
     <b id="modalTitulo">Vista previa</b>
@@ -165,7 +195,6 @@
   </div>
   <div class="paginas" id="paginas"></div>
 </div>
-<style id="paginaImpresion"></style>
 
 <script src="config.js"></script>
 <script>
@@ -176,9 +205,16 @@ const fmt = n => new Intl.NumberFormat("es-MX", { style:"currency", currency:"MX
 /* Hoja en pixeles para el análisis (proporción real 8.5 × 11 / 8.5 × 13 in) */
 const ANCHO = 510;
 const ALTO = { carta: 660, oficio: 780 };
+const PULGADAS = { carta: 11, oficio: 13 };
+const PPP = 150;   // calidad de impresión
 
-const state = { tinta:"color", tamano:"carta", acomodo:"original", repetir:true, girar:true, cliente:"" };
+const state = { tinta:"color", tamano:"carta", acomodo:"original", juegos:1, repetir:true, girar:true, cliente:"" };
 let imagenes = [];
+const pedido = [];   // trabajos guardados
+
+const acomodoPorId = id => CONFIG.acomodos.find(a => a.id === id) || CONFIG.acomodos[0];
+const opcionesDe = (tinta, tamano) => CONFIG.precios.impresion[tinta]?.[tamano] || [];
+const trabajoActual = () => ({ ...state, imgs: imagenes.slice() });
 
 /* ---------- Carga de archivos ---------- */
 function cargar(files){
@@ -190,11 +226,10 @@ function cargar(files){
     img.onerror = mal;
     img.src = URL.createObjectURL(f);
   }))).then(imgs => {
-    imagenes = imagenes.concat(imgs);   // se suman a las que ya habías subido
+    imagenes = imagenes.concat(imgs);
     $("#archivos").value = "";
-    renderThumbs();
-    analizarTodo();
-  }).catch(() => alertaEnPagina("No pude abrir una de las imágenes."));
+    renderThumbs(); analizarTodo();
+  }).catch(() => { $("#resultados").innerHTML = `<div class="card vacio">No pude abrir una de las imágenes.</div>`; });
 }
 function renderThumbs(){
   $("#thumbs").innerHTML = imagenes.map((img, i) =>
@@ -207,24 +242,30 @@ $("#thumbs").addEventListener("click", e => {
   renderThumbs(); analizarTodo();
 });
 $("#limpiar").addEventListener("click", () => { imagenes = []; renderThumbs(); analizarTodo(); });
-function alertaEnPagina(txt){ $("#resultados").innerHTML = `<div class="card vacio">${txt}</div>`; }
-
 $("#archivos").addEventListener("change", e => cargar(e.target.files));
 const drop = $("#drop");
 ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => cargar(e.dataTransfer.files));
 
-/* ---------- Dibujo de la hoja con el acomodo ---------- */
-function dibujarHoja(canvas, imgs, a){
+/* ---------- Hojas de un trabajo ---------- */
+function hojasDe(t){
+  const a = acomodoPorId(t.acomodo);
+  if (t.imgs.length === 1 && t.repetir) return [Array(a.porHoja).fill(t.imgs[0])];
+  const res = [];
+  for (let i = 0; i < t.imgs.length; i += a.porHoja) res.push(t.imgs.slice(i, i + a.porHoja));
+  return res;
+}
+
+function dibujarHoja(canvas, imgs, a, girarOn){
   const W = canvas.width, H = canvas.height, ctx = canvas.getContext("2d");
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
   window.celdasAcomodo(a, W, H).forEach((c, i) => {
     const img = imgs[i];
     if (!img) return;
-    let iw = img.naturalWidth, ih = img.naturalHeight;
+    const iw = img.naturalWidth, ih = img.naturalHeight;
     // Girar 90° si la imagen es horizontal y el espacio vertical (o al revés)
-    const girar = state.girar && (iw > ih) !== (c.w > c.h) && Math.abs(iw - ih) > Math.min(iw, ih) * 0.05;
+    const girar = girarOn && (iw > ih) !== (c.w > c.h) && Math.abs(iw - ih) > Math.min(iw, ih) * 0.05;
     const bw = girar ? ih : iw, bh = girar ? iw : ih;
     const s = a.ajuste === "cover" ? Math.max(c.w / bw, c.h / bh) : Math.min(c.w / bw, c.h / bh);
     ctx.save();
@@ -239,12 +280,12 @@ function dibujarHoja(canvas, imgs, a){
 /* ---------- Medición de tinta ----------
    Color: tinta de un pixel = el canal CMY más cargado (amarillo puro cuenta como 100 %).
    B/N:   tinta = qué tan oscuro es el gris.
-   Cobertura = promedio de tinta de toda la hoja. */
+   Llenado = promedio entre la tinta usada y la parte de la hoja con algo impreso. */
 function medir(canvas, mapa, bn){
   const W = canvas.width, H = canvas.height;
   const d = canvas.getContext("2d").getImageData(0, 0, W, H).data;
-  const mctx = mapa.getContext("2d");
-  const out = mctx.createImageData(W, H), o = out.data;
+  let o = null, out = null;
+  if (mapa){ out = mapa.getContext("2d").createImageData(W, H); o = out.data; }
   let suma = 0, oscuros = 0, conTinta = 0, conColor = 0;
   const n = W * H;
   for (let i = 0; i < d.length; i += 4){
@@ -259,22 +300,18 @@ function medir(canvas, mapa, bn){
       conTinta++;
       if (!bn && Math.max(r, g, b) - Math.min(r, g, b) > 45) conColor++;
     }
-    o[i] = 192; o[i + 1] = 38; o[i + 2] = 160; o[i + 3] = Math.round(tinta * 255);
+    if (o){ o[i] = 192; o[i + 1] = 38; o[i + 2] = 160; o[i + 3] = Math.round(tinta * 255); }
   }
-  mctx.fillStyle = "#fff"; mctx.fillRect(0, 0, W, H);
-  const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
-  tmp.getContext("2d").putImageData(out, 0, 0);
-  mctx.drawImage(tmp, 0, 0);
+  if (mapa){
+    const mctx = mapa.getContext("2d");
+    mctx.fillStyle = "#fff"; mctx.fillRect(0, 0, W, H);
+    const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
+    tmp.getContext("2d").putImageData(out, 0, 0);
+    mctx.drawImage(tmp, 0, 0);
+  }
   const cobertura = suma / n * 100, area = conTinta / n * 100;
-  return {
-    cobertura, area,
-    indice: (cobertura + area) / 2,   // llenado: mezcla tinta y área cubierta (los fondos claros cuentan)
-    oscuro: oscuros / n * 100,
-    color: conTinta ? conColor / conTinta * 100 : 0
-  };
+  return { cobertura, area, indice: (cobertura + area) / 2, oscuro: oscuros / n * 100, color: conTinta ? conColor / conTinta * 100 : 0 };
 }
-
-function opcionesDe(tinta, tamano){ return CONFIG.precios.impresion[tinta]?.[tamano] || []; }
 
 function clasificar(m, tinta, tamano){
   const ops = opcionesDe(tinta, tamano);
@@ -294,32 +331,37 @@ function clasificar(m, tinta, tamano){
   return ops[ops.length - 1];
 }
 
-/* ---------- Análisis completo ---------- */
-function hojas(){
-  const a = acomodo();
-  if (imagenes.length === 1 && state.repetir) return [Array(a.porHoja).fill(imagenes[0])];
-  const res = [];
-  for (let i = 0; i < imagenes.length; i += a.porHoja) res.push(imagenes.slice(i, i + a.porHoja));
-  return res;
+/* Precio sugerido de un trabajo completo (sin dibujar en pantalla) */
+function cotizarTrabajo(t){
+  const a = acomodoPorId(t.acomodo), bn = t.tinta === "bn";
+  let porJuego = 0, cliente = 0, completo = true;
+  const ops = opcionesDe(t.tinta, t.tamano), cli = ops.find(o => o.id === t.cliente);
+  const lista = hojasDe(t);
+  for (const imgs of lista){
+    const c = document.createElement("canvas"); c.width = ANCHO; c.height = ALTO[t.tamano];
+    dibujarHoja(c, imgs, a, t.girar);
+    const sug = clasificar(medir(c, null, bn), t.tinta, t.tamano);
+    if (sug) porJuego += sug.precio; else completo = false;
+    if (cli) cliente += cli.precio;
+  }
+  return { hojas: lista.length, porJuego, total: porJuego * t.juegos, cliente: cli ? cliente * t.juegos : null, completo };
 }
-const acomodo = () => CONFIG.acomodos.find(a => a.id === state.acomodo) || CONFIG.acomodos[0];
 
+/* ---------- Análisis del trabajo actual ---------- */
 function analizarTodo(){
-  const a = acomodo();
+  const t = trabajoActual(), a = acomodoPorId(t.acomodo);
   $("#repetirWrap").hidden = !(imagenes.length === 1 && a.porHoja > 1);
   if (!imagenes.length){
     $("#resumenCard").hidden = true;
     $("#resultados").innerHTML = `<div class="card vacio">Sube una imagen para empezar.</div>`;
     return;
   }
-  const bn = state.tinta === "bn";
-  const H = ALTO[state.tamano];
-  const ops = opcionesDe(state.tinta, state.tamano);
-  const cli = ops.find(o => o.id === state.cliente);
+  const bn = t.tinta === "bn", H = ALTO[t.tamano];
+  const ops = opcionesDe(t.tinta, t.tamano), cli = ops.find(o => o.id === t.cliente);
   const cont = $("#resultados");
   cont.innerHTML = "";
-  let totalSug = 0, totalCli = 0, coinciden = 0;
-  const lista = hojas();
+  let totalSug = 0, totalCli = 0;
+  const lista = hojasDe(t);
 
   lista.forEach((imgs, idx) => {
     const card = document.createElement("section");
@@ -334,9 +376,9 @@ function analizarTodo(){
       </div>`;
     cont.appendChild(card);
     const vista = card.querySelector(".vista"), mapa = card.querySelector(".mapa");
-    dibujarHoja(vista, imgs, a);
+    dibujarHoja(vista, imgs, a, t.girar);
     const m = medir(vista, mapa, bn);
-    const sug = clasificar(m, state.tinta, state.tamano);
+    const sug = clasificar(m, t.tinta, t.tamano);
 
     let html = `
       <div class="met"><span>Llenado de la hoja</span><b>${m.indice.toFixed(1)} %</b></div>
@@ -347,28 +389,142 @@ function analizarTodo(){
            : `<div class="met"><span>De la tinta, cuánto es color</span><b>${m.color.toFixed(0)} %</b></div>`}`;
     if (sug){
       totalSug += sug.precio;
-      html += `<div class="sugerido"><span class="precio">${fmt(sug.precio)}</span><small>Precio sugerido</small><br><b>${sug.nombre}</b></div>`;
+      html += `<div class="sugerido"><span class="precio">${fmt(sug.precio)}</span><small>Precio sugerido por hoja</small><br><b>${sug.nombre}</b></div>`;
       if (cli){
         totalCli += cli.precio;
         const dif = sug.precio - cli.precio;
-        if (dif === 0){ coinciden++; html += `<div class="veredicto v-ok">✓ Coincide con lo que eligió el cliente</div>`; }
-        else if (dif > 0) html += `<div class="veredicto v-bajo">El cliente eligió "${cli.nombre}" (${fmt(cli.precio)}). Faltan ${fmt(dif)} por cara.</div>`;
+        if (dif === 0) html += `<div class="veredicto v-ok">✓ Coincide con lo que eligió el cliente</div>`;
+        else if (dif > 0) html += `<div class="veredicto v-bajo">El cliente eligió "${cli.nombre}" (${fmt(cli.precio)}). Faltan ${fmt(dif)} por hoja.</div>`;
         else html += `<div class="veredicto v-alto">El cliente eligió "${cli.nombre}" (${fmt(cli.precio)}), ${fmt(-dif)} más de lo que mide la hoja.</div>`;
       }
     } else {
-      html += `<div class="sugerido"><b>No hay precio en tu lista para ${state.tinta === "bn" ? "B/N" : "color"} ${state.tamano}</b></div>`;
+      html += `<div class="sugerido"><b>No hay precio en tu lista para ${bn ? "B/N" : "color"} ${t.tamano}</b></div>`;
     }
     if (!bn && m.area > 1 && m.color < 10) html += `<p class="nota">Casi no tiene color: podría imprimirse en blanco y negro.</p>`;
     card.querySelector(".metricas").innerHTML = html;
   });
 
+  const j = t.juegos;
   $("#resumenCard").hidden = false;
-  let res = `<div><small>Hojas a imprimir (1 juego)</small><b>${lista.length}</b></div>
-             <div><small>Total sugerido</small><b>${fmt(totalSug)}</b></div>`;
-  if (cli) res += `<div><small>Total con lo que eligió el cliente</small><b>${fmt(totalCli)}</b></div>
-                   <div><small>Diferencia</small><b style="color:${totalSug - totalCli > 0 ? "var(--warn)" : totalSug - totalCli < 0 ? "#1d4f80" : "var(--ok)"}">${totalSug - totalCli > 0 ? "+" : ""}${fmt(totalSug - totalCli)}</b></div>`;
+  let res = `<div><small>Hojas a imprimir</small><b>${lista.length * j}</b>${j > 1 ? `<small>${lista.length} × ${j} juegos</small>` : ""}</div>
+             <div><small>Total sugerido</small><b>${fmt(totalSug * j)}</b></div>`;
+  if (cli){
+    const dif = (totalSug - totalCli) * j;
+    res += `<div><small>Con lo que eligió el cliente</small><b>${fmt(totalCli * j)}</b></div>
+            <div><small>Diferencia</small><b style="color:${dif > 0 ? "var(--warn)" : dif < 0 ? "#1d4f80" : "var(--ok)"}">${dif > 0 ? "+" : ""}${fmt(dif)}</b></div>`;
+  }
   $("#resumen").innerHTML = res;
 }
+
+/* ---------- Pedido con varios trabajos ---------- */
+function descripcion(t){
+  const a = acomodoPorId(t.acomodo);
+  return `${a.nombre}${a.porHoja > 1 ? ` (${a.porHoja} por hoja)` : ""} · ${t.tinta === "bn" ? "B/N" : "Color"} ${t.tamano}`;
+}
+function miniatura(t){
+  const c = document.createElement("canvas"); c.width = 120; c.height = Math.round(120 * PULGADAS[t.tamano] / 8.5);
+  dibujarHoja(c, hojasDe(t)[0], acomodoPorId(t.acomodo), t.girar);
+  if (t.tinta === "bn") aGris(c);
+  return c.toDataURL("image/png");
+}
+function renderPedido(){
+  $("#pedidoCard").hidden = pedido.length === 0;
+  $("#pedido").innerHTML = pedido.map((t, i) => {
+    const q = t.cotizacion;
+    return `<li><img src="${t.mini}" alt="">
+      <div class="info"><b>${i + 1}. ${descripcion(t)}</b>
+        ${t.imgs.length} imagen${t.imgs.length > 1 ? "es" : ""} → ${q.hojas} hoja${q.hojas > 1 ? "s" : ""}${t.juegos > 1 ? ` × ${t.juegos} juegos` : ""}${q.completo ? "" : " · precio por confirmar"}</div>
+      <span class="monto">${fmt(q.total)}</span>
+      <button type="button" class="del" data-del="${i}" aria-label="Quitar trabajo ${i + 1}">✕</button></li>`;
+  }).join("");
+  $("#totalPedido").textContent = fmt(pedido.reduce((s, t) => s + t.cotizacion.total, 0));
+}
+$("#agregar").addEventListener("click", () => {
+  if (!imagenes.length) return;
+  const t = trabajoActual();
+  t.cotizacion = cotizarTrabajo(t);
+  t.mini = miniatura(t);
+  pedido.push(t);
+  renderPedido();
+  $("#pedidoCard").scrollIntoView({ behavior:"smooth", block:"start" });
+});
+$("#pedido").addEventListener("click", e => {
+  const b = e.target.closest("[data-del]"); if (!b) return;
+  pedido.splice(Number(b.dataset.del), 1); renderPedido();
+});
+$("#vaciarPedido").addEventListener("click", () => { pedido.length = 0; renderPedido(); });
+
+/* ---------- Vista previa e impresión ---------- */
+function aGris(canvas){
+  const ctx = canvas.getContext("2d"), im = ctx.getImageData(0, 0, canvas.width, canvas.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4){
+    const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    d[i] = d[i + 1] = d[i + 2] = g;
+  }
+  ctx.putImageData(im, 0, 0);
+}
+
+let paginas = [];   // [{url, tamano, titulo}] listas para ver o imprimir
+async function armarPaginas(trabajos){
+  paginas.forEach(p => URL.revokeObjectURL(p.url));
+  paginas = [];
+  for (const [ti, t] of trabajos.entries()){
+    const a = acomodoPorId(t.acomodo), lista = hojasDe(t);
+    const urls = [];
+    for (const imgs of lista){
+      const c = document.createElement("canvas");
+      c.width = Math.round(8.5 * PPP); c.height = Math.round(PULGADAS[t.tamano] * PPP);
+      dibujarHoja(c, imgs, a, t.girar);
+      if (t.tinta === "bn") aGris(c);
+      const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.92));
+      urls.push(URL.createObjectURL(blob));
+    }
+    for (let j = 0; j < t.juegos; j++) urls.forEach((url, h) => paginas.push({
+      url, tamano: t.tamano,
+      titulo: (trabajos.length > 1 ? `Trabajo ${ti + 1} · ` : "") + `Hoja ${h + 1} de ${lista.length}` + (t.juegos > 1 ? ` · juego ${j + 1}` : "")
+    }));
+  }
+}
+function ocupado(si){
+  ["#btnImprimir", "#btnPrevia", "#previaPedido", "#imprimirPedido"].forEach(id => $(id).disabled = si);
+}
+async function imprimirPaginas(){
+  const cont = $("#impresion");
+  cont.innerHTML = paginas.map(p => `<img src="${p.url}" class="${p.tamano}" alt="">`).join("");
+  $("#paginaImpresion").textContent =
+    `@page{size:8.5in 11in;margin:0} @page oficio{size:8.5in 13in;margin:0}
+     @media print{#impresion img.carta{width:8.5in;height:11in} #impresion img.oficio{width:8.5in;height:13in;page:oficio}}`;
+  await Promise.all([...cont.querySelectorAll("img")].map(im => im.decode().catch(() => {})));
+  window.print();
+}
+async function previa(trabajos, nombre){
+  if (!trabajos.length) return;
+  ocupado(true);
+  await armarPaginas(trabajos);
+  ocupado(false);
+  const carta = paginas.filter(p => p.tamano === "carta").length, oficio = paginas.length - carta;
+  $("#modalTitulo").textContent = `${nombre} · ${paginas.length} hoja${paginas.length > 1 ? "s" : ""}`
+    + (carta && oficio ? ` (${carta} carta, ${oficio} oficio)` : ` ${oficio ? "oficio" : "carta"}`);
+  $("#paginas").innerHTML = paginas.map(p => `<figure><img src="${p.url}" alt=""><figcaption>${p.titulo}</figcaption></figure>`).join("");
+  $("#modal").hidden = false;
+  document.body.style.overflow = "hidden";
+}
+async function imprimir(trabajos){
+  if (!trabajos.length) return;
+  ocupado(true);
+  await armarPaginas(trabajos);
+  ocupado(false);
+  imprimirPaginas();
+}
+function cerrarPrevia(){ $("#modal").hidden = true; document.body.style.overflow = ""; }
+
+$("#btnPrevia").addEventListener("click", () => imagenes.length && previa([trabajoActual()], "Vista previa"));
+$("#btnImprimir").addEventListener("click", () => imagenes.length && imprimir([trabajoActual()]));
+$("#previaPedido").addEventListener("click", () => previa(pedido, "Pedido completo"));
+$("#imprimirPedido").addEventListener("click", () => imprimir(pedido));
+$("#modalCerrar").addEventListener("click", cerrarPrevia);
+$("#modalImprimir").addEventListener("click", () => { cerrarPrevia(); imprimirPaginas(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#modal").hidden) cerrarPrevia(); });
 
 /* ---------- Controles ---------- */
 function syncForm(){
@@ -386,74 +542,10 @@ document.querySelectorAll(".seg").forEach(seg => seg.addEventListener("click", e
   state[seg.dataset.key] = b.dataset.v; syncForm(); analizarTodo();
 }));
 $("#acomodo").addEventListener("change", e => { state.acomodo = e.target.value; analizarTodo(); });
+$("#juegos").addEventListener("input", e => { state.juegos = Math.max(1, parseInt(e.target.value, 10) || 1); analizarTodo(); });
+$("#juegos").addEventListener("change", e => { e.target.value = state.juegos; });
 $("#repetir").addEventListener("change", e => { state.repetir = e.target.checked; analizarTodo(); });
 $("#girar").addEventListener("change", e => { state.girar = e.target.checked; analizarTodo(); });
-
-/* ---------- Imprimir ----------
-   Arma cada hoja a 150 ppp, tamaño real, y abre la ventana de impresión. */
-const PPP = 150;
-function aGris(canvas){
-  const ctx = canvas.getContext("2d"), im = ctx.getImageData(0, 0, canvas.width, canvas.height), d = im.data;
-  for (let i = 0; i < d.length; i += 4){
-    const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    d[i] = d[i + 1] = d[i + 2] = g;
-  }
-  ctx.putImageData(im, 0, 0);
-}
-let hojasListas = [];   // URLs de las hojas ya armadas
-async function prepararHojas(){
-  hojasListas.forEach(u => URL.revokeObjectURL(u));
-  hojasListas = [];
-  const altoIn = state.tamano === "oficio" ? 13 : 11;
-  const a = acomodo();
-  for (const imgs of hojas()){
-    const c = document.createElement("canvas");
-    c.width = Math.round(8.5 * PPP); c.height = Math.round(altoIn * PPP);
-    dibujarHoja(c, imgs, a);
-    if (state.tinta === "bn") aGris(c);
-    const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.92));
-    hojasListas.push(URL.createObjectURL(blob));
-  }
-  return altoIn;
-}
-function ocupado(si){
-  ["#btnImprimir", "#btnPrevia"].forEach(id => $(id).disabled = si);
-  $("#btnPrevia").textContent = si ? "Preparando…" : "Vista previa";
-}
-const juegos = () => Math.max(1, parseInt($("#copias").value, 10) || 1);
-
-async function imprimir(rearmar = true){
-  if (!imagenes.length) return;
-  ocupado(true);
-  const altoIn = rearmar ? await prepararHojas() : (state.tamano === "oficio" ? 13 : 11);
-  const cont = $("#impresion");
-  cont.innerHTML = "";
-  $("#paginaImpresion").textContent = `@page{size:8.5in ${altoIn}in;margin:0} @media print{#impresion img{width:8.5in;height:${altoIn}in}}`;
-  for (let j = 0; j < juegos(); j++) for (const u of hojasListas){
-    const im = new Image(); im.src = u; cont.appendChild(im);
-  }
-  await Promise.all([...cont.querySelectorAll("img")].map(im => im.decode().catch(() => {})));
-  ocupado(false);
-  window.print();
-}
-
-async function vistaPrevia(){
-  if (!imagenes.length) return;
-  ocupado(true);
-  await prepararHojas();
-  const n = hojasListas.length, j = juegos();
-  $("#modalTitulo").textContent = `Vista previa · ${n} hoja${n > 1 ? "s" : ""} ${state.tamano}` + (j > 1 ? ` × ${j} juegos = ${n * j} hojas` : "") + (state.tinta === "bn" ? " · B/N" : "");
-  $("#paginas").innerHTML = hojasListas.map((u, i) => `<figure><img src="${u}" alt="Hoja ${i + 1}"><figcaption>Hoja ${i + 1} de ${n}</figcaption></figure>`).join("");
-  $("#modal").hidden = false;
-  document.body.style.overflow = "hidden";
-  ocupado(false);
-}
-function cerrarPrevia(){ $("#modal").hidden = true; document.body.style.overflow = ""; }
-$("#btnPrevia").addEventListener("click", vistaPrevia);
-$("#modalCerrar").addEventListener("click", cerrarPrevia);
-$("#modalImprimir").addEventListener("click", () => { cerrarPrevia(); imprimir(false); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#modal").hidden) cerrarPrevia(); });
-$("#btnImprimir").addEventListener("click", () => imprimir(true));
 $("#cliente").addEventListener("change", e => { state.cliente = e.target.value; analizarTodo(); });
 
 syncForm();
