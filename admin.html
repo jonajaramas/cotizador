@@ -86,6 +86,9 @@
   .resumen div{background:#f8f7fa;border-radius:10px;padding:12px}
   .resumen small{display:block;color:var(--muted);font-size:12px}
   .resumen b{font-size:22px}
+  .pegar{width:100%;margin-top:10px;flex:none}
+  .aviso-pegar{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#1d1b20;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;z-index:60;opacity:0;transition:.25s;pointer-events:none}
+  .aviso-pegar.show{opacity:1}
   .acciones{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
   .btn-add{width:100%;margin-top:12px;padding:13px;border-radius:12px;border:2px dashed var(--brand);background:#faf7fe;color:var(--brand-2);font:inherit;font-weight:700;cursor:pointer}
   .pedido{list-style:none;margin:0;padding:0}
@@ -116,9 +119,11 @@
         <h2>1. Archivo del cliente</h2>
         <label class="drop" id="drop">
           <span>Toca para elegir imágenes o arrástralas aquí</span>
-          <small>JPG, PNG o capturas. Se van sumando.</small>
+          <small>También puedes <b>pegarlas con Ctrl + V</b>. Se van sumando.</small>
           <input type="file" id="archivos" accept="image/*" multiple>
         </label>
+        <button type="button" class="btn-sec pegar" id="pegar">Pegar imagen copiada</button>
+        <p class="nota">En WhatsApp Web: clic derecho en la imagen → <b>Copiar imagen</b>, y aquí <b>Ctrl + V</b> (o este botón). Repite con cada imagen.</p>
         <div class="thumbs" id="thumbs"></div>
         <button type="button" class="link" id="limpiar" hidden>Quitar todas</button>
       </section>
@@ -185,6 +190,7 @@
   </div>
 </main>
 
+<div class="aviso-pegar" id="avisoPegar"></div>
 <div id="impresion"></div>
 <style id="paginaImpresion"></style>
 <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-label="Vista previa de impresión">
@@ -247,6 +253,37 @@ const drop = $("#drop");
 ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => cargar(e.dataTransfer.files));
+
+/* ---------- Pegar imágenes (Ctrl + V o botón) ---------- */
+function avisar(txt){
+  const a = $("#avisoPegar"); a.textContent = txt; a.classList.add("show");
+  clearTimeout(avisar.t); avisar.t = setTimeout(() => a.classList.remove("show"), 1800);
+}
+document.addEventListener("paste", e => {
+  if (e.target.matches && e.target.matches("input[type=number]")) return;
+  const files = [...(e.clipboardData?.items || [])]
+    .filter(it => it.kind === "file" && it.type.startsWith("image/"))
+    .map(it => it.getAsFile()).filter(Boolean);
+  if (!files.length){ avisar("No hay imagen copiada"); return; }
+  e.preventDefault();
+  cargar(files);
+  avisar(files.length > 1 ? `${files.length} imágenes pegadas` : "Imagen pegada");
+});
+$("#pegar").addEventListener("click", async () => {
+  try {
+    const items = await navigator.clipboard.read();
+    const files = [];
+    for (const it of items){
+      const tipo = it.types.find(t => t.startsWith("image/"));
+      if (tipo){ const blob = await it.getType(tipo); files.push(new File([blob], "pegada." + tipo.split("/")[1], { type: tipo })); }
+    }
+    if (!files.length){ avisar("No hay imagen copiada"); return; }
+    cargar(files);
+    avisar("Imagen pegada");
+  } catch (err) {
+    avisar("Usa Ctrl + V para pegar");
+  }
+});
 
 /* ---------- Hojas de un trabajo ---------- */
 function hojasDe(t){
