@@ -26,10 +26,11 @@
   .seg{display:flex;background:#efecf3;border-radius:10px;padding:4px;gap:4px}
   .seg button{flex:1;border:0;background:transparent;padding:11px 8px;border-radius:8px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
   .seg button[aria-pressed="true"]{background:#fff;color:var(--brand-2);box-shadow:0 1px 3px rgba(0,0,0,.12)}
-  .opciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-  .opcion{display:flex;align-items:center;gap:10px;text-align:left;border:2px solid var(--line);background:#fff;border-radius:12px;padding:10px;font:inherit;cursor:pointer;color:var(--ink)}
-  .opcion svg{width:30px;height:40px;flex:none}
+  .opciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+  .opcion{display:flex;align-items:center;gap:12px;text-align:left;border:2px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;font:inherit;cursor:pointer;color:var(--ink)}
+  .opcion svg{width:36px;height:48px;flex:none}
   .opcion b{display:block;font-size:14px;line-height:1.25}
+  .opcion small{display:block;font-size:12px;color:var(--muted);margin:2px 0 3px;line-height:1.3}
   .opcion span{font-size:15px;font-weight:700;color:var(--brand-2)}
   .opcion[aria-pressed="true"]{border-color:var(--brand);background:#f6effc}
   .aviso{background:#eef5fd;border:1px solid #cfe3f8;color:#1d4f80;border-radius:10px;padding:12px;font-size:14px}
@@ -207,33 +208,42 @@ const CONFIG = {
   precios: {
     impresion: {
       bn: {
-        carta:  [{ id:"texto", nombre:"Blanco y negro", icono:"texto", precio:2 }],
-        oficio: [{ id:"texto", nombre:"Blanco y negro", icono:"texto", precio:4 }]
+        carta: [
+          { id:"texto",    nombre:"Solo texto",             ejemplo:"Tareas, lecturas, documentos",       icono:"texto",    precio:2 },
+          { id:"imagenes", nombre:"Texto con imágenes",     ejemplo:"Dibujos, recortables, ilustraciones", icono:"textoimg", precio:4 },
+          { id:"oscuro",   nombre:"Fondo oscuro",           ejemplo:"Capturas de pantalla en modo oscuro", icono:"oscuro",   precio:5 },
+          { id:"foto",     nombre:"Imagen a hoja completa", ejemplo:"Retratos, láminas",                   icono:"retrato",  precio:5 }
+        ],
+        oficio: [
+          { id:"texto",    nombre:"Solo texto",             ejemplo:"Documentos tamaño oficio",            icono:"texto",    precio:4 }
+        ]
       },
       color: {
         carta: [
-          { id:"chica",    nombre:"Texto o imagen chica",          icono:"chica",    precio:5  },
-          { id:"mediana",  nombre:"Imagen mediana y unas chicas",  icono:"mediana",  precio:7  },
-          { id:"varias",   nombre:"Muchas imágenes chicas",        icono:"varias",   precio:10 },
-          { id:"media",    nombre:"Imágenes de media hoja",        icono:"media",    precio:13 },
-          { id:"completa", nombre:"Imagen a hoja completa",        icono:"completa", precio:15 }
+          { id:"poco",      nombre:"Texto con poco color",            ejemplo:"Sumas, ejercicios sencillos",              icono:"poco",     precio:5  },
+          { id:"dibujos",   nombre:"Texto con dibujos chicos",        ejemplo:"Actividades para relacionar",              icono:"dibujos",  precio:6  },
+          { id:"diagrama",  nombre:"Diagrama o ilustración",          ejemplo:"Cuerpo humano, esquemas",                  icono:"diagrama", precio:8  },
+          { id:"lleno",     nombre:"Hoja llena de color",             ejemplo:"Actividades completas, muchas imágenes",   icono:"varias",   precio:10 },
+          { id:"fondo",     nombre:"Mucha imagen o fondo de color",   ejemplo:"CV con foto, reglamentos, hojas con marco", icono:"fondo",    precio:12 },
+          { id:"mapa",      nombre:"Mapa o lámina",                   ejemplo:"Mapas, láminas escolares",                 icono:"mapa",     precio:15 },
+          { id:"foto",      nombre:"Foto o pintura a hoja completa",  ejemplo:"Retratos, fotografías",                    icono:"retrato",  precio:20 }
         ],
         oficio: []   // No está en la lista: se cotiza por WhatsApp
       }
     },
     copia: {
       bn: {
-        carta:  [{ id:"texto", nombre:"Blanco y negro", icono:"texto", precio:1 }],
-        oficio: [{ id:"texto", nombre:"Blanco y negro", icono:"texto", precio:4 }]
+        carta:  [{ id:"texto", nombre:"Blanco y negro", ejemplo:"", icono:"texto", precio:1 }],
+        oficio: [{ id:"texto", nombre:"Blanco y negro", ejemplo:"", icono:"texto", precio:4 }]
       },
       color: {
         carta: [
-          { id:"texto",  nombre:"Solo texto",      icono:"texto",   precio:5  },
-          { id:"imagen", nombre:"Texto e imagen",  icono:"mediana", precio:10 }
+          { id:"texto",  nombre:"Solo texto",      ejemplo:"Documentos a color",   icono:"poco",    precio:5  },
+          { id:"imagen", nombre:"Texto e imagen",  ejemplo:"Hojas con fotos o dibujos", icono:"dibujos", precio:10 }
         ],
         oficio: [
-          { id:"texto",  nombre:"Solo texto",      icono:"texto",   precio:6  },
-          { id:"imagen", nombre:"Texto e imagen",  icono:"mediana", precio:12 }
+          { id:"texto",  nombre:"Solo texto",      ejemplo:"Documentos a color",   icono:"poco",    precio:6  },
+          { id:"imagen", nombre:"Texto e imagen",  ejemplo:"Hojas con fotos o dibujos", icono:"dibujos", precio:12 }
         ]
       }
     }
@@ -258,17 +268,53 @@ const $ = s => document.querySelector(s);
 
 /* Iconos de hoja según cuánto ocupa la imagen */
 function icono(tipo, color){
-  const c = color ? "#ff5fc1" : "#4a4650";
-  const r = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
-  const lineas = ys => ys.map(y => `<rect x="5" y="${y}" width="20" height="2" rx="1" fill="${color ? "#b9b4c0" : c}"/>`).join("");
-  let dentro = "";
-  if (tipo === "texto") dentro = lineas([7, 12, 17, 22, 27, 32]);
-  if (tipo === "chica") dentro = lineas([7, 12, 17, 22]) + r(5, 27, 8, 8);
-  if (tipo === "mediana") dentro = r(5, 5, 11, 11) + r(19, 5, 5, 5) + r(19, 12, 5, 5);
-  if (tipo === "varias") for (let f = 0; f < 5; f++) for (let k = 0; k < 4; k++) dentro += r(4.5 + k * 5.5, 5 + f * 6.2, 4, 4);
-  if (tipo === "media") dentro = r(5, 5, 20, 13.5) + r(5, 21.5, 20, 13.5);
-  if (tipo === "completa") dentro = r(4, 4, 22, 32);
-  return `<svg viewBox="0 0 30 40" aria-hidden="true"><rect x="1" y="1" width="28" height="38" fill="#fff" stroke="#1d1b20" stroke-width="2"/>${dentro}</svg>`;
+  const P = color ? ["#ff5fc1", "#2f8fe0", "#ffb020", "#22b573"] : ["#4a4650", "#8d8994", "#4a4650", "#8d8994"];
+  const L = "#c4c0ca";
+  const r = (x, y, w, h, f) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+  const c = (x, y, rad, f) => `<circle cx="${x}" cy="${y}" r="${rad}" fill="${f}"/>`;
+  const ln = (x, y, w) => r(x, y, w, 1.6, L);
+  let fondo = "#fff", d = "";
+  switch (tipo){
+    case "texto":
+      for (let y = 6; y <= 34; y += 4) d += ln(5, y, y % 8 ? 20 : 16);
+      break;
+    case "textoimg":
+      for (let i = 0; i < 3; i++) d += c(10, 9 + i * 11, 4, P[i % 2 ? 1 : 0]) + ln(16, 7 + i * 11, 9) + ln(16, 11 + i * 11, 7);
+      break;
+    case "oscuro":
+      fondo = "#1d1b20";
+      d = c(15, 9, 2.5, "#e8b400") + r(7, 14, 16, 1.6, "#8d8994") + r(9, 18, 12, 1.6, "#8d8994") + r(8, 24, 14, 4, "#4a6fd0");
+      break;
+    case "retrato": {
+      const piel = color ? "#e2b48f" : "#bdb8c2", ropa = color ? "#2b2b2b" : "#4a4650", bg = color ? "#7a5236" : "#8d8994";
+      d = r(4, 4, 22, 32, bg) + c(15, 15, 6, piel) + `<path d="M5 36 Q15 20 25 36Z" fill="${ropa}"/>`;
+      break;
+    }
+    case "poco":
+      for (let i = 0; i < 8; i++) d += r(5, 5 + i * 4, 3, 2.4, P[i % 4]) + ln(10, 5.4 + i * 4, 15);
+      break;
+    case "dibujos":
+      for (let i = 0; i < 4; i++) d += r(5, 5 + i * 8, 12, 6, color ? "#e3effc" : "#ecebee") + c(21.5, 8 + i * 8, 3, P[i % 4]);
+      break;
+    case "diagrama":
+      d = c(15, 8, 2.6, P[0]) + r(13.2, 10.5, 3.6, 12, P[0]) + r(11, 11, 2, 9, P[0]) + r(17, 11, 2, 9, P[0]) + r(13.2, 22.5, 1.6, 11, P[0]) + r(15.2, 22.5, 1.6, 11, P[0]);
+      for (let i = 0; i < 5; i++) d += r(3.5, 9 + i * 5.5, 6, 2.6, P[1]) + r(20.5, 9 + i * 5.5, 6, 2.6, P[1]);
+      break;
+    case "varias":
+      for (let f = 0; f < 4; f++) for (let k = 0; k < 3; k++) d += c(8 + k * 7, 8.5 + f * 7.6, 3, P[(f + k) % 4]);
+      break;
+    case "fondo":
+      d = r(3, 3, 24, 34, color ? "#b78bf0" : "#8d8994") + r(6, 6, 18, 28, "#fff");
+      for (let y = 9; y < 34; y += 4) d += r(6, y, 18, 0.7, L);
+      for (let x = 9; x < 24; x += 4) d += r(x, 6, 0.7, 28, L);
+      break;
+    case "mapa":
+      d = r(4, 4, 22, 32, color ? "#bfe3f5" : "#dcdadf")
+        + `<path d="M9 6 L18 8 L20 15 L16 21 L19 28 L14 34 L10 27 L11 19 L7 12Z" fill="${color ? "#8fd18a" : "#8d8994"}"/>`
+        + `<path d="M9 11 L17 14 L13 22 L16 30" stroke="${color ? "#e05050" : "#4a4650"}" stroke-width="1.2" fill="none"/>`;
+      break;
+  }
+  return `<svg viewBox="0 0 30 40" aria-hidden="true"><rect x="1" y="1" width="28" height="38" fill="${fondo}" stroke="#1d1b20" stroke-width="2"/>${d}</svg>`;
 }
 
 const estadoInicial = () => ({ servicio:"impresion", tinta:"bn", tamano:"carta", contenido:null, paginas:1, juegos:1, dobleCara:false, extras:{} });
@@ -315,7 +361,7 @@ function renderOpciones(){
   const color = state.tinta === "color";
   $("#opciones").innerHTML = opciones.map(o =>
     `<button type="button" class="opcion" data-contenido="${o.id}" aria-pressed="${o.id === state.contenido}">
-       ${icono(o.icono, color)}<div><b>${o.nombre}</b><span>${fmt(o.precio)}</span></div>
+       ${icono(o.icono, color)}<div><b>${o.nombre}</b>${o.ejemplo ? `<small>${o.ejemplo}</small>` : ""}<span>${fmt(o.precio)}</span></div>
      </button>`).join("");
 }
 
@@ -406,7 +452,7 @@ function linkWhatsApp(items, total){
     if (it.extras.length) t += `\n   + ${it.extras.map(x => `${x.nombre} ×${x.cant}`).join(", ")}`;
     return t + `\n   = ${fmt(it.total)}`;
   }).join("\n");
-  const msg = `Hola ${CONFIG.negocio} 👋, quiero hacer este pedido:\n\n${lineas}\n\nTotal estimado: ${fmt(total)}\n\nTe mando mis archivos por aquí.`;
+  const msg = `Hola ${CONFIG.negocio}, quiero hacer este pedido:\n\n${lineas}\n\nTotal estimado: ${fmt(total)}\n\nTe mando mis archivos por aquí.`;
   return `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(msg)}`;
 }
 
