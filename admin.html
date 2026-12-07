@@ -495,7 +495,12 @@ async function imprimirPaginas(){
     `@page{size:8.5in 11in;margin:0} @page oficio{size:8.5in 13in;margin:0}
      @media print{#impresion img.carta{width:8.5in;height:11in} #impresion img.oficio{width:8.5in;height:13in;page:oficio}}`;
   await Promise.all([...cont.querySelectorAll("img")].map(im => im.decode().catch(() => {})));
+  // Título vacío mientras imprime, para que Chrome no lo ponga en el encabezado
+  const titulo = document.title;
+  document.title = " ";
+  window.addEventListener("afterprint", () => { document.title = titulo; }, { once:true });
   window.print();
+  setTimeout(() => { document.title = titulo; }, 1000);
 }
 async function previa(trabajos, nombre){
   if (!trabajos.length) return;
